@@ -5,7 +5,7 @@ import math
 from collections import Counter, defaultdict
 
 from .models import Event, FrameResult, Point
-from .possession import Owner
+from .possession import MAX_TIME_GAP_S, Owner
 
 LONG_PASS_M = 45.0
 HALF_LENGTH = 52.5
@@ -70,12 +70,16 @@ def _pos(fr: FrameResult, track_id: int) -> Point | None:
     return None
 
 
-def detect_passes(frames: list[FrameResult], possession: list[Owner]) -> list[Event]:
+def detect_passes(
+    frames: list[FrameResult], possession: list[Owner], max_time_gap_s: float = MAX_TIME_GAP_S
+) -> list[Event]:
     directions = {h: attack_direction(frames, h) for h in {fr.half for fr in frames}}
     events: list[Event] = []
     for i in range(1, len(frames)):
         (ta, pa), (tb, pb) = possession[i - 1], possession[i]
         if ta is None or tb is None or pa == pb:
+            continue
+        if frames[i].t - frames[i - 1].t > max_time_gap_s:  # não liga posse através de um corte
             continue
         start, end = _pos(frames[i - 1], pa), _pos(frames[i], pb)
         attrs: dict = {"receiver_track": pb}

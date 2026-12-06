@@ -6,6 +6,7 @@ import math
 from .models import FrameResult
 
 Owner = tuple[int | None, int | None]  # (team, track_id)
+MAX_TIME_GAP_S = 1.0  # acima disso entre quadros analisados = corte de cena
 
 
 def _closest(fr: FrameResult, max_dist_m: float) -> Owner | None:
@@ -27,13 +28,19 @@ def compute_possession(
     max_dist_m: float = 1.5,
     min_frames: int = 2,
     max_ball_gap: int = 10,
+    max_time_gap_s: float = MAX_TIME_GAP_S,
 ) -> list[Owner]:
     out: list[Owner] = []
     owner: Owner = (None, None)
     cand: Owner | None = None
     cand_n = 0
     missing = 0
+    prev_t: float | None = None
     for fr in frames:
+        # Corte de cena (replay/close descartado): não herdar a posse do outro lado do corte.
+        if prev_t is not None and fr.t - prev_t > max_time_gap_s:
+            owner, cand, cand_n, missing = (None, None), None, 0, 0
+        prev_t = fr.t
         if fr.ball_xy_pitch is None:
             missing += 1
             if missing > max_ball_gap:

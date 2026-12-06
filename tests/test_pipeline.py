@@ -80,3 +80,9 @@ def test_cli_unreadable_video(tmp_path, monkeypatch):
     r = CliRunner().invoke(app, ["analyze", str(bad), "--out", str(tmp_path / "o"), "--weights", "w.pt", "--pitch-weights", "p.pt"])
     assert r.exit_code == 2
     assert "Não foi possível ler o vídeo" in r.output
+
+
+def test_write_parquet_without_events(tmp_path):
+    from futstats.pipeline import _write_parquet
+    _write_parquet([], [], tmp_path)
+    assert pd.read_parquet(tmp_path / "events.parquet").empty

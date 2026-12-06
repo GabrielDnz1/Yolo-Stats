@@ -74,3 +74,11 @@ def test_goalkeeper_team_from_side():
     frames = [frame(0, 1, LEFT + RIGHT + [gk_left], None)]
     assign_goalkeeper_teams(frames, {1: attack_direction(frames, 1)})
     assert [t.team for t in frames[0].tracks if t.cls == "goalkeeper"] == [0]
+
+
+def test_no_pass_across_replay_cut():
+    from futstats.possession import compute_possession
+    frames = [frame(0, 1, LEFT + RIGHT, (30, 30)), frame(1, 1, LEFT + RIGHT, (30, 30)),
+              frame(2, 1, LEFT + RIGHT, (40, 40)), frame(3, 1, LEFT + RIGHT, (40, 40))]
+    frames[2].t, frames[3].t = 30.0, 30.2
+    assert detect_passes(frames, compute_possession(frames, max_dist_m=0.5)) == []

@@ -45,3 +45,11 @@ def test_player_without_team_ignored():
     ref = (9, None, (10.4, 10.0))
     frames = [fr(i, (10.5, 10), [ref, B]) for i in range(3)]
     assert compute_possession(frames)[-1] == (None, None)
+
+
+def test_time_gap_between_frames_clears_possession():
+    # replay descartado entre os quadros 2 e 3: 20 s sem imagem do jogo
+    f = [fr(i, (10.5, 10), [A, B]) for i in range(3)] + [fr(3, (19.5, 10), [A, B]), fr(4, (19.5, 10), [A, B])]
+    f[3].t, f[4].t = 20.4, 20.6
+    out = compute_possession(f, max_time_gap_s=1.0)
+    assert out[3] == (1, 2)   # novo dono imediato, sem herdar o anterior
