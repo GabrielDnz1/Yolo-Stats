@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "futstats"
+version = "0.1.0"
+description = "Análise de adversário a partir de transmissão de TV com YOLO"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy", "pandas", "pyarrow", "openpyxl", "opencv-python-headless",
+  "supervision", "scikit-learn", "typer",
+]
+
+[project.optional-dependencies]
+ml = ["ultralytics>=8.3"]
+dev = ["pytest"]
+
+[project.scripts]
+futstats = "futstats.cli:app"
+
+[tool.setuptools]
+packages = ["futstats"]
+
+[tool.pytest.ini_options]
+markers = ["slow: precisa de pesos reais (FUTSTATS_WEIGHTS)"]
