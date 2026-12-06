@@ -1,7 +1,9 @@
 """Orquestra as etapas: vídeo → planos abertos → detecção → rastreamento → campo → equipes → posse → passes → Excel."""
 from __future__ import annotations
 
-from collections import defaultdict
+import json
+import math
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Protocol
 
@@ -20,6 +22,7 @@ from .teams import TeamClassifier, assign_teams
 from .track import Tracker, best_ball, interpolate_ball
 
 MAX_CROPS_PER_TRACK = 20
+EVENT_COLUMNS = ["kind", "t", "frame_idx", "team", "player_track", "start_x", "start_y", "end_x", "end_y", "success"]
 
 
 class NoWideShotsError(RuntimeError):
@@ -71,14 +74,20 @@ def run(
     tracker = Tracker(frame_rate=max(1, int(round(fps))))
     frames: list[FrameResult] = []
     crops: dict[int, list[np.ndarray]] = defaultdict(list)
+    diag = Counter()
 
     for idx, t, img in iter_frames(video, fps):
+        diag["quadros_lidos"] += 1
         dets = detector.detect(img)
         if not is_wide_shot(img, dets):
             continue
+        diag["quadros_plano_aberto"] += 1
         half = 2 if second_half_start_s is not None and t >= second_half_start_s else 1
         tracks = tracker.update(dets)
-        H = estimate_homography(keypoints.predict(img))
+        kps = keypoints.predict(img)
+        diag["pontos_do_campo_total"] += len(kps)
+        H = estimate_homography(kps)
+        diag["quadros_com_calibracao"] += H is not None
         for tr, xy in zip(tracks, to_pitch(H, [((tr.bbox[0] + tr.bbox[2]) / 2, tr.bbox[3]) for tr in tracks])):
             tr.pitch_xy = xy
             if tr.cls == "player" and len(crops[tr.track_id]) < MAX_CROPS_PER_TRACK:
@@ -87,10 +96,12 @@ def run(
                     crops[tr.track_id].append(c)
         ball = best_ball(dets)
         ball_img = ball.center() if ball else None
+        diag["quadros_com_bola_detectada"] += ball is not None
         ball_pitch = to_pitch(H, [ball_img])[0] if ball_img else None
         frames.append(FrameResult(idx, t, half, tracks, ball_img, ball_pitch))
 
     if not frames:
+        _write_diag(diag, frames, [], out)
         raise NoWideShotsError(video)
 
     for fr, xy in zip(frames, interpolate_ball([f.ball_xy_pitch for f in frames])):
@@ -113,6 +124,7 @@ def run(
     events = detect_passes(frames, possession)
 
     _write_parquet(frames, events, out)
+    _write_diag(diag, frames, possession, out)
     return export_xlsx(team_stats(events, possession, names), confidence_row(), out / "estatisticas.xlsx")
 
 
@@ -127,13 +139,45 @@ def _write_parquet(frames: list[FrameResult], events, out: Path) -> None:
     pd.DataFrame(rows, columns=["frame_idx", "t", "half", "track_id", "cls", "team", "x", "y"]).to_parquet(
         out / "frames.parquet", index=False
     )
-    pd.DataFrame(
-        [
+    ev_rows = [
             {"kind": e.kind, "t": e.t, "frame_idx": e.frame_idx, "team": e.team, "player_track": e.player_track,
              "start_x": e.start_xy[0] if e.start_xy else None, "start_y": e.start_xy[1] if e.start_xy else None,
              "end_x": e.end_xy[0] if e.end_xy else None, "end_y": e.end_xy[1] if e.end_xy else None,
              "success": e.success, **{k: v for k, v in e.attrs.items()}}
             for e in events
-        ],
-        columns=None,
-    ).to_parquet(out / "events.parquet", index=False)
+        ]
+    ev_df = pd.DataFrame(ev_rows)
+    for col in EVENT_COLUMNS:
+        if col not in ev_df.columns:
+            ev_df[col] = pd.Series(dtype="object")
+    ev_df.to_parquet(out / "events.parquet", index=False)
+
+
+def _write_diag(diag: Counter, frames: list[FrameResult], possession, out: Path) -> None:
+    """Contagens por etapa, para descobrir onde o pipeline perde informação."""
+    dists = []
+    team_rows: Counter = Counter()
+    for fr in frames:
+        for tr in fr.tracks:
+            if tr.cls in ("player", "goalkeeper"):
+                team_rows[str(tr.team)] += 1
+        if fr.ball_xy_pitch is None:
+            continue
+        ds = [math.hypot(tr.pitch_xy[0] - fr.ball_xy_pitch[0], tr.pitch_xy[1] - fr.ball_xy_pitch[1])
+              for tr in fr.tracks if tr.team is not None and tr.pitch_xy is not None]
+        if ds:
+            dists.append(min(ds))
+    pct = {f"p{q}": round(float(np.percentile(dists, q)), 2) for q in (10, 50, 90)} if dists else {}
+    n_wide = diag["quadros_plano_aberto"]
+    out_d = {
+        "quadros_lidos": diag["quadros_lidos"],
+        "quadros_plano_aberto": n_wide,
+        "quadros_com_calibracao": diag["quadros_com_calibracao"],
+        "pontos_do_campo_por_quadro": round(diag["pontos_do_campo_total"] / n_wide, 1) if n_wide else 0,
+        "quadros_com_bola_detectada": diag["quadros_com_bola_detectada"],
+        "quadros_com_bola_no_campo": sum(1 for f in frames if f.ball_xy_pitch is not None),
+        "jogadores_por_equipe": dict(team_rows),
+        "quadros_com_posse": sum(1 for t, _ in possession if t is not None),
+        "distancia_bola_jogador_m": pct,
+    }
+    (out / "diagnostico.json").write_text(json.dumps(out_d, ensure_ascii=False, indent=2))

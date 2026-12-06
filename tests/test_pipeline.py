@@ -85,4 +85,20 @@ def test_cli_unreadable_video(tmp_path, monkeypatch):
 def test_write_parquet_without_events(tmp_path):
     from futstats.pipeline import _write_parquet
     _write_parquet([], [], tmp_path)
-    assert pd.read_parquet(tmp_path / "events.parquet").empty
+    ev = pd.read_parquet(tmp_path / "events.parquet")
+    assert ev.empty and "kind" in ev.columns
+
+
+def test_diagnostics_counts_each_stage(tmp_path):
+    import json
+    video = synthetic_video(tmp_path / "jogo.mp4")
+    run(video, str(tmp_path / "out"), 5, FakeDetector(), FakeKeypoints(), {0: "A", 1: "B"})
+    d = json.loads((tmp_path / "out" / "diagnostico.json").read_text())
+    assert d["quadros_lidos"] == 10
+    assert d["quadros_plano_aberto"] == 10
+    assert d["quadros_com_calibracao"] == 10
+    assert d["quadros_com_bola_detectada"] == 10
+    assert d["quadros_com_bola_no_campo"] == 10
+    assert sorted(d["jogadores_por_equipe"]) == ["0", "1"]
+    assert d["quadros_com_posse"] >= 8
+    assert d["distancia_bola_jogador_m"]["p50"] < 1.5
