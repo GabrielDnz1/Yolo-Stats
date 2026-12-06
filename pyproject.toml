@@ -9,7 +9,7 @@ description = "Análise de adversário a partir de transmissão de TV com YOLO"
 requires-python = ">=3.11"
 dependencies = [
   "numpy", "pandas", "pyarrow", "openpyxl", "opencv-python-headless",
-  "supervision", "scikit-learn", "typer",
+  "supervision", "trackers", "scikit-learn", "typer",
 ]
 
 [project.optional-dependencies]
