@@ -9,7 +9,6 @@ from .models import Point
 L, W = 105.0, 68.0
 _PA_Y = (W - 40.32) / 2   # grande área
 _GA_Y = (W - 18.32) / 2   # pequena área
-_ARC = 7.31               # meia-lua: interseção com a linha da grande área (raio 9,15 a partir da marca de 11 m)
 
 
 def _side(x_goal: float, sgn: int, tag: str) -> dict[str, Point]:
@@ -25,8 +24,9 @@ def _side(x_goal: float, sgn: int, tag: str) -> dict[str, Point]:
         f"{tag}_ga_top": (x_goal + sgn * 5.5, _GA_Y),
         f"{tag}_ga_bottom": (x_goal + sgn * 5.5, W - _GA_Y),
         f"{tag}_penalty_spot": (x_goal + sgn * 11.0, W / 2),
-        f"{tag}_arc_top": (x_goal + sgn * 16.5, W / 2 - _ARC),
-        f"{tag}_arc_bottom": (x_goal + sgn * 16.5, W / 2 + _ARC),
+        # linha da grande área na altura das linhas da pequena área (pontos do dataset Roboflow)
+        f"{tag}_pa_ga_top": (x_goal + sgn * 16.5, _GA_Y),
+        f"{tag}_pa_ga_bottom": (x_goal + sgn * 16.5, W - _GA_Y),
     }
 
 
@@ -41,18 +41,31 @@ PITCH_KEYPOINTS: dict[str, Point] = {
     "circle_right": (L / 2 + 9.15, W / 2),
 }
 
+# Ordem dos 32 keypoints do dataset Roboflow "football-field-detection" (SoccerPitchConfiguration).
+ROBOFLOW_KEYPOINT_ORDER: list[str] = [
+    "left_corner_top", "left_pa_goal_top", "left_ga_goal_top", "left_ga_goal_bottom",
+    "left_pa_goal_bottom", "left_corner_bottom", "left_ga_top", "left_ga_bottom",
+    "left_penalty_spot", "left_pa_top", "left_pa_ga_top", "left_pa_ga_bottom", "left_pa_bottom",
+    "half_top", "circle_top", "circle_bottom", "half_bottom",
+    "right_pa_top", "right_pa_ga_top", "right_pa_ga_bottom", "right_pa_bottom",
+    "right_penalty_spot", "right_ga_top", "right_ga_bottom",
+    "right_corner_top", "right_pa_goal_top", "right_ga_goal_top", "right_ga_goal_bottom",
+    "right_pa_goal_bottom", "right_corner_bottom",
+    "circle_left", "circle_right",
+]
+
 MAX_MEDIAN_ERROR_M = 1.5
 
 
 class KeypointModel:
-    """Modelo YOLO-pose cujos keypoints seguem a ordem de PITCH_KEYPOINTS."""
+    """Modelo YOLO-pose; por padrão os keypoints seguem a ordem do dataset Roboflow."""
 
-    def __init__(self, weights: str, min_conf: float = 0.5):
+    def __init__(self, weights: str, min_conf: float = 0.5, order: list[str] | None = None):
         from ultralytics import YOLO  # extra [ml]
 
         self.model = YOLO(weights)
         self.min_conf = min_conf
-        self.names = list(PITCH_KEYPOINTS)
+        self.names = order or ROBOFLOW_KEYPOINT_ORDER
 
     def predict(self, frame: np.ndarray) -> dict[str, Point]:
         res = self.model.predict(frame, verbose=False)[0]

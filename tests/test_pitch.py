@@ -1,3 +1,4 @@
+import pytest
 import numpy as np
 
 from futstats.pitch import PITCH_KEYPOINTS, estimate_homography, to_pitch
@@ -36,3 +37,16 @@ def test_none_h_gives_none_positions():
 
 def test_point_outside_pitch_is_none():
     assert to_pitch(np.eye(3), [(500.0, 500.0), (50.0, 30.0)]) == [None, (50.0, 30.0)]
+
+
+def test_roboflow_order_maps_to_physical_points():
+    from futstats.pitch import ROBOFLOW_KEYPOINT_ORDER
+    assert len(ROBOFLOW_KEYPOINT_ORDER) == 32 and len(set(ROBOFLOW_KEYPOINT_ORDER)) == 32
+    assert all(n in PITCH_KEYPOINTS for n in ROBOFLOW_KEYPOINT_ORDER)
+    pts = [PITCH_KEYPOINTS[n] for n in ROBOFLOW_KEYPOINT_ORDER]
+    assert pts[0] == (0.0, 0.0)                       # 1: canto superior esquerdo
+    assert pts[8] == (11.0, 34.0)                     # 9: marca do pênalti esquerda
+    assert pts[10] == pytest.approx((16.5, 24.84))    # 11: linha da grande área na altura da pequena área
+    assert pts[13] == (52.5, 0.0)                     # 14: meio-campo em cima
+    assert pts[29] == (105.0, 68.0)                   # 30: canto inferior direito
+    assert pts[31] == pytest.approx((61.65, 34.0))    # 32: círculo central à direita

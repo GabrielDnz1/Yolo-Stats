@@ -7,9 +7,12 @@ Etapa 1 (núcleo): planos abertos → detecção YOLO → rastreamento → equip
 pip install -e ".[ml,dev]"
 ```
 
+## Testar no Google Colab
+[Abrir o notebook no Colab](https://colab.research.google.com/github/GabrielDnz1/Yolo-Stats/blob/main/notebooks/colab_treino_e_teste.ipynb): treina os modelos e roda a análise num trecho de 5 min.
+
 ## Modelos (precisa de GPU ou Google Colab)
 - Detector (player, goalkeeper, referee, ball): `python scripts/train_detector.py --data <dataset>/data.yaml`
-- Pontos do campo (YOLO-pose, keypoints na ordem de `futstats.pitch.PITCH_KEYPOINTS`).
+- Pontos do campo (YOLO-pose, keypoints na ordem do dataset Roboflow `football-field-detection`, ver `futstats.pitch.ROBOFLOW_KEYPOINT_ORDER`).
 
 ## Uso
 ```bash
